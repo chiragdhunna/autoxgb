@@ -5,8 +5,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from pydantic import ValidationError
 
-from autoxgb.preprocessing.validator import DataSchema, SchemaValidator
+from autoxgb.preprocessing.validator import ColumnSchema, DataSchema, SchemaValidator
 
 SAMPLE_CSV = Path(__file__).resolve().parents[2] / "examples" / "sample_classification.csv"
 
@@ -187,3 +188,46 @@ class TestSchemaNonStringColumnNames:
         assert validator.validate(df.drop(columns=[0])) is False
         errors = validator.get_report()["errors"]
         assert any(e["error_type"] == "missing_columns" and "0" in e["message"] for e in errors)
+
+
+class TestSchemaBounds:
+    def test_reversed_column_bounds_raise(self):
+        with pytest.raises(ValidationError, match="min_value .*max_value"):
+            ColumnSchema(name="x", dtype="float64", min_value=10, max_value=5)
+
+    def test_equal_column_bounds_are_valid(self):
+        schema = ColumnSchema(name="x", dtype="float64", min_value=5, max_value=5)
+        assert schema.min_value == schema.max_value == 5
+
+    @pytest.mark.parametrize("field", ["min_value", "max_value"])
+    @pytest.mark.parametrize("bound", [float("nan"), float("inf"), float("-inf")])
+    def test_nonfinite_column_bounds_raise(self, field, bound):
+        with pytest.raises(ValidationError, match=field):
+            ColumnSchema(name="x", dtype="float64", **{field: bound})
+
+    @pytest.mark.parametrize("max_rows", [0, -1, 9])
+    def test_invalid_row_bounds_raise(self, max_rows):
+        with pytest.raises(ValidationError, match="max_rows"):
+            DataSchema(columns=[], min_rows=10, max_rows=max_rows)
+
+    def test_equal_and_unbounded_row_limits_are_valid(self):
+        assert DataSchema(columns=[], min_rows=10, max_rows=10).max_rows == 10
+        assert DataSchema(columns=[], min_rows=10).max_rows is None
+
+    @pytest.mark.parametrize(
+        ("values", "minimum", "maximum"),
+        [
+            ([1.0, float("inf")], 1.0, None),
+            ([float("-inf"), 5.0], None, 5.0),
+            ([float("-inf"), float("inf")], None, None),
+            ([float("nan"), float("nan")], None, None),
+            ([2.0, 2.0], 2.0, 2.0),
+        ],
+    )
+    def test_inferred_bounds_are_finite_or_none(self, values, minimum, maximum):
+        df = pd.DataFrame({"x": values})
+        validator = SchemaValidator()
+        column = validator.infer_schema(df).columns[0]
+        assert column.min_value == minimum
+        assert column.max_value == maximum
+        assert validator.validate(df) is True
