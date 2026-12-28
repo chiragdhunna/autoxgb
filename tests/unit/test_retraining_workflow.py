@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from autoxgb import AutoXGBTrainer
-from autoxgb.mlops import RetrainingWorkflow
+from autoxgb.mlops import PerformanceMonitor, RetrainingWorkflow
 
 
 class _DegradedMonitor:
@@ -95,6 +95,51 @@ def test_performance_trigger_averages_only_numeric_change_pcts():
 
     assert should_retrain is True
     assert "avg: 15.00%" in reason
+
+
+@pytest.mark.parametrize(("threshold", "expected"), [(0.5, False), (0.05, True)])
+def test_performance_trigger_respects_workflow_threshold(threshold, expected):
+    monitor = PerformanceMonitor("classification", baseline_metrics={"accuracy": 1.0})
+    y_true = np.array([0] * 50 + [1] * 50)
+    y_pred = y_true.copy()
+    y_pred[:6] = 1
+    monitor.log_performance(y_true, y_pred)
+    assert monitor.is_degraded()
+    workflow = RetrainingWorkflow(
+        "credit", retraining_strategy="performance", performance_threshold=threshold
+    )
+
+    should_retrain, reason = workflow.should_retrain(performance_monitor=monitor)
+
+    assert should_retrain is expected
+    if expected:
+        assert "avg: 6.00%" in reason
+    else:
+        assert reason == "No retraining triggers met"
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"), [([10.0], False), ([2.0, 11.0], True), ([None, 2.0], True)]
+)
+def test_performance_trigger_checks_each_change_and_zero_baselines(changes, expected):
+    workflow = RetrainingWorkflow(
+        "credit", retraining_strategy="performance", performance_threshold=0.1
+    )
+
+    should_retrain, reason = workflow.should_retrain(performance_monitor=_DegradedMonitor(changes))
+
+    assert should_retrain is expected
+    if changes[0] is None:
+        assert "zero baseline" in reason
+
+
+def test_low_performance_change_does_not_hide_schedule_trigger():
+    workflow = RetrainingWorkflow("credit", retraining_strategy="combined")
+
+    should_retrain, reason = workflow.should_retrain(performance_monitor=_DegradedMonitor([6.0]))
+
+    assert should_retrain is True
+    assert reason == "Initial training required"
 
 
 def _fake_fit(self, X, y, test_size=0.2):
