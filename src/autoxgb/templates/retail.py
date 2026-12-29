@@ -87,8 +87,8 @@ class RetailTemplate(DomainTemplate):
         if "total_purchases" in df.columns:
             df["frequency_segment"] = pd.cut(
                 df["total_purchases"],
-                bins=[0, 1, 5, 10, 20, np.inf],
-                labels=["one_time", "occasional", "regular", "frequent", "loyal"],
+                bins=[-np.inf, 0, 1, 5, 10, 20, np.inf],
+                labels=["no_purchases", "one_time", "occasional", "regular", "frequent", "loyal"],
             )
             df["high_frequency"] = (df["total_purchases"] > 10).astype(int)
 
@@ -263,3 +263,4 @@ class DemandForecastingTemplate(DomainTemplate):
             df["on_promotion"] = (df["promotions"] > 0).astype(int)
 
         return df
+
