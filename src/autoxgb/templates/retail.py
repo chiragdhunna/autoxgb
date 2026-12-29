@@ -263,4 +263,3 @@ class DemandForecastingTemplate(DomainTemplate):
             df["on_promotion"] = (df["promotions"] > 0).astype(int)
 
         return df
-
