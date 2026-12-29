@@ -58,3 +58,32 @@ def test_comorbidity_categories_include_zero_and_preserve_thresholds():
         "very_high",
     ]
     assert categories.iloc[7:].isna().all()
+
+
+@pytest.mark.parametrize(
+    ("age", "category"),
+    [
+        (0, "pediatric"),
+        (17, "pediatric"),
+        (18, "adult"),
+        (40, "elderly"),
+        (65, "geriatric"),
+        (79, "geriatric"),
+        (80, "very_old"),
+    ],
+)
+def test_age_category_uses_left_closed_cut_points(age, category):
+    out = HealthcareTemplate().engineer_features(pd.DataFrame({"age": [age]}))
+
+    assert out["age_group"].iloc[0] == category
+
+
+def test_age_category_agrees_with_age_flags_on_every_boundary():
+    ages = [0, 18, 40, 65, 80, 95]
+    out = HealthcareTemplate().engineer_features(pd.DataFrame({"age": ages}))
+
+    assert out["age_group"].notna().all()
+    assert ((out["age_group"] == "very_old") == (out["very_elderly"] == 1)).all()
+    senior_groups = out["age_group"].isin(["geriatric", "very_old"])
+    assert (senior_groups == (out["elderly"] == 1)).all()
+
