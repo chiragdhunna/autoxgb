@@ -203,6 +203,18 @@ class TestHolidayCalendar:
         assert "days_since_last_holiday" in features.columns
         assert "is_major_holiday" in features.columns
 
+    @pytest.mark.parametrize("prefix", ["", "cal_"])
+    def test_major_holiday_is_the_integer_holiday_indicator(self, prefix):
+        calendar = HolidayCalendar(country="US", years=[2024])
+        dates = pd.DatetimeIndex(["2024-01-01", "2024-03-15", "2024-07-04"])
+
+        features = calendar.generate_features(dates, prefix=prefix)
+        assert features[f"{prefix}is_holiday"].tolist() == [True, False, True]
+        assert features[f"{prefix}is_major_holiday"].tolist() == [
+            int(value) for value in features[f"{prefix}is_holiday"]
+        ]
+        assert pd.api.types.is_integer_dtype(features[f"{prefix}is_major_holiday"])
+
     def test_generate_features_with_prefix(self):
         """Test feature generation with prefix."""
         calendar = HolidayCalendar(country="US", years=[2024])
