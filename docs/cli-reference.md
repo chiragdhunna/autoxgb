@@ -17,13 +17,17 @@ autoxgb [--version] COMMAND [ARGS]...
 | `experiment` | [Governed experiments](#autoxgb-experiment): leakage checks, counted fits and a sealed holdout |
 | `serve` | Run the Studio API (FastAPI + SQLite) |
 | `mcp` | Run the MCP server (stdio or streamable HTTP) |
+| `hash-token` | Generate a bearer token and its hashed entry for the tokens file |
+| `verify-artefact` | Verify saved evidence without loading a pickle or modifying files |
+| `backup` | Back up Studio data to an archive |
+| `restore` | Restore a trusted Studio backup to a new data directory |
 
 Run `autoxgb COMMAND --help` for the authoritative option list. The tables
 below match `--help` for version 0.5.0.
 
 ## Machine-readable results
 
-Add `--json` to `inventory`, `compare`, `monitor`, `train`, `validate`, `predict` or `forecast`
+Add `--json` to `inventory`, `compare`, `monitor`, `train`, `validate`, `predict`, `forecast` or `verify-artefact`
 to write exactly one JSON object to stdout. Progress and warnings go to stderr.
 Without the flag, the normal terminal output and generated files are unchanged.
 
@@ -36,11 +40,13 @@ Without the flag, the normal terminal output and generated files are unchanged.
 | `validate` | `task`, `metrics`, `report_path` and `predictions_path` |
 | `forecast` | `task`, `horizon`, `frequency`, `steps`, `walk_forward`, `forecast_path` and `summary` (mean, min and max) |
 
+`verify-artefact` returns `ok` and `mismatches`, exiting 1 when verification finds problems.
+
 `train` uses the same names for `task`, `validation`, `metrics` and
 `walk_forward` as the MCP result. Non-finite metrics are JSON `null`.
 The command exits 0 on success or 1 on a handled failure, with an object
 such as `{"error":{"code":"input_not_found","message":"Data file not found: input.csv"}}`.
-Usage errors on a supported subcommand exit 2 with code `usage_error`
+For the JSON-wrapped commands (excluding `verify-artefact`), usage errors exit 2 with code `usage_error`
 and diagnostics on stderr when `--json` is supplied. Errors before
 a supported subcommand is identified still use Typer’s normal output.
 [`autoxgb experiment`](#autoxgb-experiment) has its own error object and exit codes.
@@ -318,8 +324,13 @@ Starts the Studio API. Options:
   default, `http://localhost:3000` and `http://127.0.0.1:3000` (the Studio dev server).
   Requests from other origins get `403`; a wildcard is refused.
 
-The API has no authentication. See [studio-guide.md](studio-guide.md) and
-[SECURITY.md](../SECURITY.md).
+- `--tokens-file PATH`: TOML file of hashed bearer tokens and scopes; turns authentication on.
+  Also read from `AUTOXGB_API_TOKENS_FILE`. See [`autoxgb hash-token`](#autoxgb-hash-token).
+- `--insecure-no-auth`: Silence the warning about binding to a non-loopback host without tokens.
+
+Authentication is off unless `--tokens-file` (or `AUTOXGB_API_TOKENS_FILE`) is set.
+With tokens configured, every route except `/health` requires a bearer token with the right scope.
+See [studio-guide.md](studio-guide.md) and [SECURITY.md](../SECURITY.md).
 
 ## `autoxgb mcp`
 
@@ -330,7 +341,23 @@ Runs the MCP server. Options:
 - `--port`, `-p` (default 8765)
 - `--home`: the workspace; defaults to `$AUTOXGB_HOME`, or `~/.autoxgb` if that is not set
 
+- `--tokens-file PATH`: TOML file of hashed bearer tokens and scopes for HTTP transports; turns authentication on.
+  Also read from `AUTOXGB_API_TOKENS_FILE`. See [`autoxgb hash-token`](#autoxgb-hash-token).
+- `--insecure-no-auth`: Silence the warning about binding to a non-loopback host without tokens.
+
 `autoxgb-mcp` is the same server as a standalone console script. See [mcp.md](mcp.md).
+
+## `autoxgb hash-token`
+
+Create a random bearer token and print a `[[tokens]]` entry for the tokens file.
+The token is shown once on stderr; only its SHA-256 hash goes in the file.
+
+- `--name` (default `studio`): Name recorded with the token.
+- `--scope` (default `read`): `read`, `train` or `admin`. Repeat for several.
+
+```sh
+autoxgb hash-token --name alice --scope train >> tokens.toml
+```
 
 ## Environment variables
 
@@ -342,6 +369,7 @@ Runs the MCP server. Options:
 | `AUTOXGB_MCP_WORKERS` | `mcp` | Concurrent training jobs (default 1) |
 | `AUTOXGB_DATA_DIR` | `serve` | Set from `--data-dir`; the Studio API's storage root |
 | `AUTOXGB_CORS_ORIGINS` | `serve` | Comma-separated browser origins allowed to call the Studio API (set by `--cors-origin`) |
+| `AUTOXGB_API_TOKENS_FILE` | `serve`, HTTP `mcp` | TOML file of hashed bearer tokens and scopes |
 | `AUTOXGB_ALLOWED_HOSTS` | `serve` | Comma-separated `Host` names the Studio API accepts; default loopback only when bound to loopback; `*` disables the check |
 | `AUTOXGB_CACHE` | `autoxgb.datasets` | Download cache (default `~/.cache/autoxgb`) |
 | `OMP_NUM_THREADS` | XGBoost | Cap OpenMP threads on shared machines |
