@@ -264,4 +264,3 @@ class ReadmissionPredictionTemplate(DomainTemplate):
             df["readmission_risk_score"] = sum(risk_factors)
 
         return df
-
