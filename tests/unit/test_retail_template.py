@@ -71,7 +71,6 @@ class TestRetailTemplate:
         assert result["errors"] == []
         assert result["sensitive_columns"] == ["email"]
 
-
     def test_purchase_count_segments_distinguish_zero_from_missing(self) -> None:
         data = pd.DataFrame({"total_purchases": [0, 1, 2, 6, 11, 25, None]})
         result = RetailTemplate().engineer_features(data)
@@ -93,4 +92,3 @@ class TestRetailTemplate:
 
         expected = pd.qcut(data["total_purchases"], q=5, labels=False, duplicates="drop")
         pd.testing.assert_series_equal(result["rfm_score"], expected, check_names=False)
-
