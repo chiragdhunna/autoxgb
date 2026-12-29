@@ -86,4 +86,3 @@ def test_age_category_agrees_with_age_flags_on_every_boundary():
     assert ((out["age_group"] == "very_old") == (out["very_elderly"] == 1)).all()
     senior_groups = out["age_group"].isin(["geriatric", "very_old"])
     assert (senior_groups == (out["elderly"] == 1)).all()
-
